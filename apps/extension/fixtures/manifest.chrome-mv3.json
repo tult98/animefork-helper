@@ -2,20 +2,14 @@
   "manifest_version": 3,
   "name": "Animefork Helper",
   "description": "Lets the Animefork web app load anime from sites that block cross-origin requests.",
-  "version": "1.0.55",
+  "version": "1.2.0",
   "icons": {
     "16": "icon.png",
     "48": "icon.png",
     "128": "icon.png"
   },
-  "permissions": ["cookies", "declarativeNetRequest", "storage"],
+  "permissions": ["declarativeNetRequest"],
   "host_permissions": ["*://*/*"],
-  "web_accessible_resources": [
-    {
-      "resources": ["embed.js", "page-patch.js"],
-      "matches": ["<all_urls>"]
-    }
-  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"
   },
@@ -24,18 +18,14 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": ["https://stream.googleapiscdn.com/player/*"],
       "all_frames": true,
-      "run_at": "document_start",
-      "js": ["content-scripts/inject.js"]
+      "run_at": "document_end",
+      "js": ["content-scripts/player-frame.js"],
+      "world": "MAIN"
     },
     {
-      "matches": [
-        "http://animefork.com/*",
-        "http://localhost/*",
-        "https://animefork.com/*",
-        "https://localhost/*"
-      ],
+      "matches": ["https://animefork.com/*"],
       "all_frames": true,
       "run_at": "document_start",
       "js": ["content-scripts/relay.js"]

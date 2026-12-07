@@ -2,7 +2,7 @@ import { version } from '../../package.json';
 import { base64ToArrayBuffer } from '../shared/base64';
 import { encodeDetail } from '../shared/detail';
 import { isFirefox } from '../shared/env';
-import { HOST_MATCHES } from '../shared/hosts';
+import { HOST_MATCHES } from '../hosts';
 import { sendMessage } from '../shared/messages';
 import type {
   DetailCustomEvent_sendToInject,
@@ -60,43 +60,16 @@ export default defineContentScript({
     }: CustomEvent<{ signalId: string }>) => {
       sendMessage('http:aborted', { signalId });
     }) as unknown as EventListenerOrEventListenerObject);
-    document.addEventListener('tabs', (async ({
-      detail,
-    }: CustomEvent<{
-      id: string;
-      type: string;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      args: any;
-    }>) => {
-      document.dispatchEvent(
-        new CustomEvent('tabs:response', {
-          detail: encodeDetail(
-            await sendMessage('tabs', detail)
-              .then((res) => {
-                return {
-                  id: detail.id,
-                  ok: true,
-                  res,
-                };
-              })
-              .catch((error) => {
-                return {
-                  id: detail.id,
-                  ok: false,
-                  res: error,
-                };
-              }),
-          ),
-        }),
-      );
-    }) as unknown as EventListenerOrEventListenerObject);
     document.addEventListener('set:referrers', (async ({
       detail,
     }: CustomEvent<{
       id: string;
       referrers: Record<string, string>;
     }>) => {
-      await sendMessage('set:referrers', detail.referrers);
+      // The client has no error channel here, so a refused call still answers rather than leave the page waiting.
+      await sendMessage('set:referrers', detail.referrers).catch(
+        () => undefined,
+      );
       document.dispatchEvent(
         new CustomEvent('res:set:referrers', {
           detail: encodeDetail({
@@ -108,7 +81,6 @@ export default defineContentScript({
 
     document.documentElement.dataset.httpVersion = version;
     document.documentElement.dataset.httpAllow = JSON.stringify(true);
-    document.documentElement.dataset.tabsApi = JSON.stringify(true);
     document.documentElement.dataset.customReferer = JSON.stringify(true);
   },
 });

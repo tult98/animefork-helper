@@ -1,95 +1,79 @@
 import { arrayBufferToBase64 } from '../shared/base64';
-import { onMessage } from '../shared/messages';
 import type { RequestOption, RequestResponse } from '../shared/types';
 
-import { mergeSetCookie, setCookie } from './cookies';
+import {
+  assertRequest,
+  assertSender,
+  assertUpstream,
+  withoutSetCookie,
+} from './policy';
 
-class EventsAbort {
-  private readonly store = new Map<string, () => void>();
-
-  constructor() {
-    onMessage('http:aborted', ({ data: { signalId } }) => {
-      this.store.get(signalId)?.();
-    });
-  }
-
-  on(id: string, fn: () => void) {
-    this.store.set(id, fn);
-
-    return () => this.store.delete(id);
-  }
+interface Sender {
+  url?: string;
 }
 
-async function sendRequest(
-  eventsAbort: EventsAbort,
-  ready: Promise<unknown>,
-  { url, headers, responseType, signalId, method, data }: RequestOption,
-): Promise<RequestResponse> {
-  let form: FormData | string | undefined;
-  if (data) {
-    if (typeof data === 'object') {
-      form = new FormData();
+interface HttpProxyOptions {
+  fetch: typeof fetch;
+  /** Resolves once the header rules are installed. */
+  ready: Promise<unknown>;
+  origins?: readonly string[];
+}
 
-      Object.entries(data ?? {}).forEach(([key, val]) =>
-        (form as FormData).append(key, val as string),
-      );
-    } else {
-      form = data;
-    }
-  }
+function toBody(data: RequestOption['data']) {
+  if (data === undefined || typeof data === 'string') return data;
+  const form = new FormData();
+  Object.entries(data).forEach(([key, value]) =>
+    form.append(key, String(value)),
+  );
+  return form;
+}
 
-  let signal: AbortSignal | undefined;
-  let cancelAbort: (() => void) | undefined;
+export function createHttpProxy({ fetch, ready, origins }: HttpProxyOptions) {
+  const aborts = new Map<string, () => void>();
 
-  if (signalId) {
+  async function request(
+    req: RequestOption,
+    sender: Sender,
+  ): Promise<RequestResponse> {
+    assertSender(sender, origins);
+    const method = assertRequest(req);
+
     const controller = new AbortController();
-    signal = controller.signal;
-    if (signalId === true) {
-      controller.abort();
-    } else {
-      // init abortcontroller
-      cancelAbort = eventsAbort.on(signalId, () => {
-        controller.abort();
-        cancelAbort?.();
+    const { signalId } = req;
+    if (signalId === true) controller.abort();
+    else if (signalId) aborts.set(signalId, () => controller.abort());
+
+    try {
+      await ready;
+      // Cookies ride on the request so a Cloudflare clearance keeps working. None are read back.
+      const res = await fetch(req.url, {
+        method,
+        headers: new Headers(req.headers),
+        body: toBody(req.data),
+        credentials: 'include',
+        signal: controller.signal,
       });
-    }
-  }
-
-  await ready;
-
-  if (headers?.['c-cookie']) await setCookie(url, headers['c-cookie']);
-
-  return fetch(url, {
-    headers: new Headers(headers),
-    credentials: 'include',
-    signal,
-    method,
-    body: form,
-  })
-    .then(async (res) => {
-      cancelAbort?.();
+      // A redirect that leaves the upstream site is not read back.
+      assertUpstream(res.url);
 
       return {
-        headers: await mergeSetCookie(res.headers, res.url),
+        headers: withoutSetCookie(res.headers),
         data:
-          responseType === 'arraybuffer'
-            ? await res.arrayBuffer().then(arrayBufferToBase64)
+          req.responseType === 'arraybuffer'
+            ? arrayBufferToBase64(await res.arrayBuffer())
             : await res.text(),
         url: res.url,
         status: res.status,
       };
-    })
-    .catch((err) => {
-      cancelAbort?.();
-      throw err;
-    });
-}
+    } finally {
+      if (typeof signalId === 'string') aborts.delete(signalId);
+    }
+  }
 
-/** `ready` resolves once the default referrer rules are installed. */
-export function registerHttpProxy(ready: Promise<unknown>) {
-  const eventsAbort = new EventsAbort();
+  function abort({ signalId }: { signalId: string }, sender: Sender) {
+    assertSender(sender, origins);
+    aborts.get(signalId)?.();
+  }
 
-  onMessage('http:request', ({ data }) =>
-    sendRequest(eventsAbort, ready, data),
-  );
+  return { request, abort };
 }

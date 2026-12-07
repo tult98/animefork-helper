@@ -1,3 +1,4 @@
 {
-  "hosts": ["localhost", "animefork.com"]
+  "store": ["https://animefork.com"],
+  "dev": ["http://localhost"]
 }

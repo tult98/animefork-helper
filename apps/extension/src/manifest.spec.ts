@@ -1,6 +1,6 @@
-// Compares the manifest WXT generated (`nx build`, which `nx test` depends on) with the
+// Compares the manifests WXT generated (`nx build` and `nx build:dev`, which `nx test` depends on) with the
 // reviewed fixtures. A manifest change shows up as a fixture diff in the PR.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { describe, expect, test } from 'vitest';
 
@@ -9,12 +9,15 @@ import chromeFixture from '../fixtures/manifest.chrome-mv3.json' with { type: 'j
 import firefoxFixture from '../fixtures/manifest.firefox-mv3.json' with { type: 'json' };
 import pkg from '../package.json' with { type: 'json' };
 
+import { createRules } from './background/rules/create-rule';
+
+const dist = (path: string) => new URL(`../dist/${path}`, import.meta.url);
 const built = (target: string) =>
-  JSON.parse(
-    readFileSync(
-      new URL(`../dist/${target}/manifest.json`, import.meta.url),
-      'utf8',
-    ),
+  JSON.parse(readFileSync(dist(`${target}/manifest.json`), 'utf8'));
+
+const relayOf = (manifest: typeof chromeFixture | typeof firefoxFixture) =>
+  manifest.content_scripts.find((script) =>
+    script.js.includes('content-scripts/relay.js'),
   );
 
 describe('manifest', () => {
@@ -43,11 +46,58 @@ describe('manifest', () => {
     });
   });
 
-  test('version comes from package.json and relay matches the allowlist', () => {
+  test('version comes from package.json and relay matches the store allowlist', () => {
     expect(chromeFixture.version).toBe(pkg.version);
-    const relay = chromeFixture.content_scripts.find((script) =>
-      script.js.includes('content-scripts/relay.js'),
+    expect(relayOf(chromeFixture)?.matches).toEqual(
+      allowlist.store.map((origin) => `${origin}/*`),
     );
-    expect(relay?.matches).toHaveLength(allowlist.hosts.length * 2);
+  });
+
+  test('every rule names an initiator, and the store manifest has no localhost, cookies or all_urls', () => {
+    for (const rule of createRules('https://animevietsub.bid/', 'ext'))
+      expect(rule.condition.initiatorDomains?.length).toBeGreaterThan(0);
+
+    for (const fixture of [chromeFixture, firefoxFixture]) {
+      const text = JSON.stringify(fixture);
+      expect(text).not.toContain('localhost');
+      expect(text).not.toContain('<all_urls>');
+      expect(fixture.permissions).toEqual(['declarativeNetRequest']);
+      expect(fixture).not.toHaveProperty('web_accessible_resources');
+      expect(fixture.content_scripts).toHaveLength(2);
+    }
+  });
+
+  test.each([
+    ['chrome-mv3', chromeFixture],
+    ['firefox-mv3', firefoxFixture],
+  ])(
+    'the %s dev manifest matches localhost and the store manifest does not',
+    (target, fixture) => {
+      const devBuild = built(`${target}-dev`);
+      expect(relayOf(devBuild)?.matches).toEqual([
+        'http://localhost/*',
+        'https://animefork.com/*',
+      ]);
+      expect({
+        ...devBuild,
+        content_scripts: [{ ...relayOf(devBuild), matches: [] }],
+      }).toEqual({
+        ...fixture,
+        content_scripts: [{ ...relayOf(fixture), matches: [] }],
+      });
+    },
+  );
+
+  test('the legacy capabilities are absent from the store bundle', () => {
+    for (const target of ['chrome-mv3', 'firefox-mv3']) {
+      const background = readFileSync(dist(`${target}/background.js`), 'utf8');
+      expect(background).not.toMatch(/localhost|\.cookies\b|\.storage\b/);
+      for (const file of [
+        'embed.js',
+        'page-patch.js',
+        'content-scripts/inject.js',
+      ])
+        expect(existsSync(dist(`${target}/${file}`))).toBe(false);
+    }
   });
 });

@@ -3,12 +3,7 @@
 [![GitHub license](https://img.shields.io/github/license/anime-vsub/extension-animevsub-helper)](https://github.com/anime-vsub/extension-animevsub-helper/blob/main/LICENSE)
 ![Release](https://img.shields.io/github/package-json/v/anime-vsub/extension-animevsub-helper?color=b)
 
-> [!IMPORTANT]
->
-> Extension is helper for animevsub [dekstop website](https://github.com/anime-vsub/desktop-web).
-> _The web version of the app won't work without this extension_
-
-Although this extension is called `Animefork Helper` it can provide complete API cors for any website.
+Animefork Helper lets the Animefork web app (https://animefork.com) load pages and video from `animevietsub`, which blocks cross-origin requests. It answers no other site.
 
 ## Install
 
@@ -26,97 +21,13 @@ Install for
 - The main reason I don't upload this extension to `Chrome Store` is because Google charges `$5` when I want to sign up for an account to upload, and I don't want to
 - If someone wants to upload this utility to the `Chrome Store` just do so you don't have to get permission from anyone. But then send a pull request that includes a link to the utility and your name to this repo to share it with everyone.
 
-## Inject window.Http
+## What the extension does
 
-> [!CAUTION]
->
-> Since stable version `1.0.1` utility will not inject code anymore use npm package [client-ext-animevsub-helper](https://npmjs.org/package/client-ext-animevsub-helper) replaceable
+- A content script on `https://animefork.com` relays `Http.get`, `Http.post` and `setReferrers` from the [client](./client) to the background.
+- The background refuses a call unless the page is on the allowlist (`config/allowlist.json`), the target is `https://animevietsub.<tld>` or a subdomain of it, and the method is `GET` or `POST`. The request carries the browser's cookies for that site, and the answer carries no `set-cookie`. The checks live in `src/background/policy.ts`.
+- Two header rules set `Referer` for the upstream site: `#animevsub-vsub` on the background's own fetches, and `#animevsub-vsub_extrao` (also `Origin` and CORS) on fetches by `https://animefork.com` pages.
 
-~~Here is the API that this extension embeds in websites [Check here](./src/entrypoints/inject.content.ts)~~
-
-~~Use them by calling `window.Http.get` or `window.Http.post` in your website~~
-
-## Embed bridge
-
-Any website can embed an `animevietsub.*` page (for example
-`https://animevietsub.id/404`) and use it as a same-origin HTTP bridge. The
-embedded page executes the request with its own cookies and `Referer`, then
-sends the result back to the parent page with `postMessage`.
-
-> [!NOTE]
-> The extension removes `X-Frame-Options` / `Content-Security-Policy` response
-> headers for `animevietsub.*` sub-frames so the page can be embedded.
-
-### Plain JavaScript
-
-The extension exposes `window.AnimeVsubEmbed` on every page:
-
-```js
-const bridge = window.AnimeVsubEmbed.create({
-  src: 'https://animevietsub.id/404',
-  hidden: true,
-});
-
-await bridge.ready;
-
-const res = await bridge.get('/ajax/...', { responseType: 'json' });
-console.log(res.status, res.data);
-
-// POST with form data
-await bridge.post('/ajax/...', { key: 'value' }, { responseType: 'json' });
-
-// Absolute URLs are supported too
-await bridge.get('https://animevietsub.id/ajax/...', {
-  responseType: 'arraybuffer',
-});
-```
-
-A complete demo is available at
-[`examples/embed-bridge.html`](./examples/embed-bridge.html).
-
-### With the npm client
-
-```ts
-import { createEmbedBridge } from 'client-ext-animevsub-helper';
-
-const bridge = createEmbedBridge({
-  src: 'https://animevietsub.id/404',
-  hidden: true,
-});
-
-const res = await bridge.get<{ data: unknown }>('/ajax/...', {
-  responseType: 'json',
-});
-```
-
-### Restricting parent origins
-
-By default the embedded page answers its direct parent frame. To restrict which
-origins are accepted, add the `animevsub-embed-origins` query parameter to the
-iframe URL:
-
-```js
-window.AnimeVsubEmbed.create({
-  src:
-    'https://animevietsub.id/404?animevsub-embed-origins=' +
-    encodeURIComponent('https://animevsub.eu.org,https://*.animevsub.eu.org'),
-});
-```
-
-### API
-
-| Member                            | Description                               |
-| --------------------------------- | ----------------------------------------- |
-| `bridge.ready`                    | Resolves when the embedded page is ready. |
-| `bridge.get(url, options)`        | GET request.                              |
-| `bridge.post(url, data, options)` | POST request.                             |
-| `bridge.request(options)`         | Any method (`options.method`).            |
-| `bridge.iframe`                   | The iframe element.                       |
-| `bridge.destroy()`                | Removes listeners and the iframe.         |
-
-`options` supports `headers`, `responseType` (`text` default, `json`,
-`arraybuffer`), `timeout`, and every `RequestInit` field supported by the
-embedded page (`method`, `cache`, `redirect`, ...).
+1.1.0 removed the tabs API, the embed bridge, the page patch and cookie access. The client keeps their export names: `execTabs`, `createEmbedBridge` and `installEmbedGlobal` throw.
 
 ## Development
 
@@ -127,7 +38,8 @@ Run everything from the repo root:
 
 ```bash
 pnpm install
-pnpm nx build extension-animevsub-helper   # dist/chrome-mv3, dist/firefox-mv3
+pnpm nx build extension-animevsub-helper   # dist/chrome-mv3, dist/firefox-mv3 (store build)
+pnpm nx build:dev extension-animevsub-helper   # dist/chrome-mv3-dev, dist/firefox-mv3-dev
 pnpm nx build client-ext-animevsub-helper  # client/dist
 pnpm nx test extension-animevsub-helper
 ```
@@ -135,6 +47,8 @@ pnpm nx test extension-animevsub-helper
 Entrypoints live in `src/entrypoints/`, shared code in `src/shared/`, and the manifest
 is generated from `wxt.config.ts`. The `prepare:types` target (`wxt prepare`) generates
 `.wxt/` and runs before lint, typecheck and build.
+
+The store build answers only `https://animefork.com`. The dev build also answers `http://localhost` on any port, so load `dist/chrome-mv3-dev` to run the web app locally. It is never published.
 
 Try a build in a browser:
 

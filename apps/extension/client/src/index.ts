@@ -101,57 +101,13 @@ export const Http = <HttpType>{
   allowedRoot,
 };
 
-export const tabsApi = JSON.parse(
-  document.documentElement.dataset.tabsApi ?? 'false',
-) as boolean;
-export function execTabs<
-  T extends
-    | 'discard'
-    | 'query'
-    | 'reload'
-    | 'connect'
-    | 'discard'
-    | 'duplicate'
-    // | "show"
-    // | "hide"
-    | 'move'
-    | 'remove'
-    | 'update',
->(
-  type: T,
-  args: Parameters<(typeof chrome.tabs)[T]>,
-): Promise<Awaited<ReturnType<(typeof chrome.tabs)[T]>>> {
-  if (!tabsApi) throw new Error('Version extension not support tabs api.');
+/** @deprecated 1.1.0 removed tabs access. Always false. */
+export const tabsApi = false;
 
-  return new Promise<Awaited<ReturnType<(typeof chrome.tabs)[T]>>>(
-    (resolve, reject) => {
-      const id = randomUUID();
-      const handler = (({
-        detail,
-      }: CustomEvent<{
-        id: string;
-        ok: boolean;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        res: any;
-      }>) => {
-        detail = decodeDetail(detail);
-        if (detail.id === id) {
-          if (detail.ok) resolve(detail.res);
-          else reject(detail.res);
-
-          document.removeEventListener('tabs:response', handler);
-        }
-      }) as EventListenerOrEventListenerObject;
-      document.addEventListener('tabs:response', handler);
-
-      document.dispatchEvent(
-        new CustomEvent('tabs', {
-          detail: { id, type, args },
-        }),
-      );
-    },
-  );
-}
+/** @deprecated 1.1.0 removed tabs access. Always throws. */
+export const execTabs: (...args: unknown[]) => never = () => {
+  throw new Error('Animefork Helper 1.1.0 removed tabs access.');
+};
 
 export const customReferer = JSON.parse(
   document.documentElement.dataset.customReferer ?? 'false',

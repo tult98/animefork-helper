@@ -12,12 +12,10 @@ The `release-extension.yml` workflow builds the same zip on a `v*` tag and attac
 
 Paste these into the "Privacy practices" tab.
 
-| Permission                | Justification                                                                                                                                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cookies`                 | Reads and writes cookies for the site a request targets, so the HTTP API can send a request with that site's session, the way a browser would.                                                       |
-| `declarativeNetRequest`   | Sets the `Referer` and `Origin` headers for allowlisted anime sites, and removes `X-Frame-Options` and `Content-Security-Policy` from `animevietsub.*` sub-frames so the embed bridge can load them. |
-| `storage`                 | Keeps the user's referrer map in `storage.sync`.                                                                                                                                                     |
-| Host permission `*://*/*` | The API is a CORS-free HTTP client for the Animefork web app, and the target sites are not known in advance.                                                                                         |
+| Permission                | Justification                                                                                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `declarativeNetRequest`   | Sets the `Referer` and `Origin` headers the anime site expects, on the extension's own requests and on video requests from `https://animefork.com`. Every rule names its initiator.                                 |
+| Host permission `*://*/*` | The video segments come from hosts listed inside each encrypted playlist, which are not known in advance. The extension itself fetches only `https://animevietsub.<tld>`, and answers only `https://animefork.com`. |
 
 ## Single purpose
 
@@ -25,6 +23,7 @@ Lets the Animefork web app make cross-origin requests to anime streaming sites t
 
 ## Review risks
 
-- `*://*/*` plus an `<all_urls>` content script triggers an in-depth review. Expect a longer wait on the first submission.
+- `*://*/*` triggers an in-depth review. Expect a longer wait. 1.1.0 drops the `cookies` and `storage` permissions and the `<all_urls>` content script, so it asks for no new permission and existing users are not prompted.
+- Upload the store build (`dist/chrome-mv3`). The dev build (`dist/chrome-mv3-dev`) answers `http://localhost` and is never uploaded.
 - The extension collects no user data. State that in the data-usage form.
 - Link a privacy policy URL. The store requires one for any extension with host permissions.

@@ -11,12 +11,8 @@ export default defineConfig({
     name: pkg.displayName,
     description: pkg.description,
     icons: { 16: 'icon.png', 48: 'icon.png', 128: 'icon.png' },
-    permissions: ['cookies', 'declarativeNetRequest', 'storage'],
+    permissions: ['declarativeNetRequest'],
     host_permissions: ['*://*/*'],
-    // The injector loads these two page-world scripts with a <script src> tag.
-    web_accessible_resources: [
-      { resources: ['embed.js', 'page-patch.js'], matches: ['<all_urls>'] },
-    ],
     content_security_policy: {
       extension_pages: "script-src 'self'; object-src 'self'",
     },

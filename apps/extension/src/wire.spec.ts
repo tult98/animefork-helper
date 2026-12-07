@@ -6,7 +6,8 @@ import { describe, expect, test, vi } from 'vitest';
 import clientPkg from '../client/package.json' with { type: 'json' };
 import pkg from '../package.json' with { type: 'json' };
 
-import { EMBED_CHANNEL, EMBED_VERSION } from './shared/embed-protocol';
+// nx-ignore-next-line
+import { EMBED_CHANNEL, EMBED_VERSION } from '../client/src/embed';
 
 describe('wire protocol', () => {
   test('embed channel and version are frozen', () => {
