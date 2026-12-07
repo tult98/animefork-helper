@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Animefork Helper",
   "description": "Lets the Animefork web app load anime from sites that block cross-origin requests.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "icons": {
     "16": "icon.png",
     "48": "icon.png",
@@ -24,7 +24,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://stream.googleapiscdn.com/player/*"],
+      "matches": ["https://*.googleapiscdn.com/player/*"],
       "all_frames": true,
       "run_at": "document_end",
       "js": ["content-scripts/player-frame.js"],

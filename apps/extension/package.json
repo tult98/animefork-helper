@@ -2,7 +2,7 @@
   "name": "extension-animevsub-helper",
   "displayName": "Animefork Helper",
   "description": "Lets the Animefork web app load anime from sites that block cross-origin requests.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "scripts": {
