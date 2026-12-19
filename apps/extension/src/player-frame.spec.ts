@@ -16,15 +16,19 @@ function playerPage(origin: string, { topLevel = false } = {}) {
     data: unknown;
   }) => void)[] = [];
   const requested: string[] = [];
+  const headers: Record<string, string> = {};
   const video = { muted: false, pause: vi.fn() };
   class PageXhr {
     responseType: XMLHttpRequestResponseType = '';
     status = 0;
     response: unknown = null;
-    private url = '';
+    url = '';
     private onLoadEnd = () => {};
     open(_method: string, url: string) {
       this.url = url;
+    }
+    setRequestHeader(name: string, value: string) {
+      headers[name] = value;
     }
     addEventListener(_type: 'loadend', listener: () => void) {
       this.onLoadEnd = listener;
@@ -62,7 +66,7 @@ function playerPage(origin: string, { topLevel = false } = {}) {
   page.top = topLevel ? page : {};
   const send = (event: { source: unknown; origin: string; data: unknown }) =>
     listeners.forEach((listener) => listener(event));
-  return { page, postMessage, parent, send, requested, video };
+  return { page, postMessage, parent, send, requested, headers, video };
 }
 
 describe('the player frame hand-off', () => {
@@ -120,6 +124,52 @@ describe('the player frame key loader', () => {
     expect(new Uint8Array(reply.body)).toEqual(new Uint8Array([1, 2, 3]));
     expect(target).toBe(APP);
     expect(transfer).toEqual([reply.body]);
+  });
+
+  test('lets the page sign an opened key request before it is sent, and posts the key the page unwraps', () => {
+    const { page, postMessage, parent, send, requested } = playerPage(APP);
+    const unwrapped = new Uint8Array([9, 9, 9]).buffer;
+    const sign = vi.fn((request: object, url: string) => {
+      expect(request).toHaveProperty('url', url);
+      expect(requested).toEqual([]);
+      Object.defineProperty(request, 'response', {
+        get: () => unwrapped,
+        set: () => undefined,
+      });
+      return true;
+    });
+    handOffPlayer(Object.assign(page, { _avsKeyWrapArm: sign }), [APP]);
+
+    send({
+      source: parent,
+      origin: APP,
+      data: { type: 'animefork:key', id: 7, url: KEY_URL },
+    });
+
+    expect(sign).toHaveBeenCalledWith(expect.anything(), KEY_URL);
+    expect(requested).toEqual([KEY_URL]);
+    expect(postMessage.mock.lastCall![0]).toEqual({
+      type: 'animefork:key',
+      id: 7,
+      status: 200,
+      body: unwrapped,
+    });
+  });
+
+  test("sends the page's environment hash with a key request", () => {
+    const { page, parent, send, requested, headers } = playerPage(APP);
+    handOffPlayer(Object.assign(page, { _avsProbe: { envHash: 'e1f2' } }), [
+      APP,
+    ]);
+
+    send({
+      source: parent,
+      origin: APP,
+      data: { type: 'animefork:key', id: 7, url: KEY_URL },
+    });
+
+    expect(requested).toEqual([KEY_URL]);
+    expect(headers).toEqual({ 'X-Client-Env': 'e1f2' });
   });
 
   test('ignores a request from another origin or for a URL that is not a key on the page origin', () => {

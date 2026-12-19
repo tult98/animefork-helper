@@ -16,6 +16,7 @@ interface PageRequest {
   readonly status: number;
   readonly response: unknown;
   open(method: string, url: string): void;
+  setRequestHeader(name: string, value: string): void;
   addEventListener(type: 'loadend', listener: () => void): void;
   send(): void;
 }
@@ -43,6 +44,10 @@ export interface PlayerPage {
     ): ArrayLike<{ muted: boolean; pause(): void }>;
   };
   XMLHttpRequest: new () => PageRequest;
+  // Only newer avs-loader versions define it. Signs an opened key request and unwraps the key in its response.
+  _avsKeyWrapArm?: (request: PageRequest, url: string) => boolean;
+  // Set by avs-fingerprint. The page's own hls.js sends envHash with every request.
+  _avsProbe?: { envHash?: string };
   addEventListener(
     type: 'message',
     listener: (event: PageMessage) => void,
@@ -120,8 +125,8 @@ function isPageKey(page: PlayerPage, raw: unknown): raw is string {
   }
 }
 
-// The page's loader signs segment-key requests made through its patched XMLHttpRequest, and the host refuses the
-// same URL to any other request, so the app's keys are loaded here.
+// The host refuses a segment key to any request that does not look like the page's own, so the app's keys are loaded
+// here, with what the page's hls.js adds to each: the X-Client-Env header and the signature from _avsKeyWrapArm.
 function serveKeys(page: PlayerPage, target: string) {
   page.addEventListener('message', (event) => {
     if (event.source !== page.parent || event.origin !== target) return;
@@ -132,6 +137,9 @@ function serveKeys(page: PlayerPage, target: string) {
     const request = new page.XMLHttpRequest();
     request.open('GET', data.url);
     request.responseType = 'arraybuffer';
+    const envHash = page._avsProbe?.envHash;
+    if (envHash) request.setRequestHeader('X-Client-Env', envHash);
+    page._avsKeyWrapArm?.(request, data.url);
     request.addEventListener('loadend', () => {
       const { status, response } = request;
       if (status >= 200 && status < 300 && response instanceof ArrayBuffer) {

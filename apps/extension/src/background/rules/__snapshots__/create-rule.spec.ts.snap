@@ -65,5 +65,28 @@ exports[`rule set for the upstream referrer is frozen 1`] = `
     "id": 2,
     "priority": 1,
   },
+  {
+    "action": {
+      "requestHeaders": [
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://animevietsub.bid/",
+        },
+      ],
+      "type": "modifyHeaders",
+    },
+    "condition": {
+      "initiatorDomains": [
+        "animefork.com",
+      ],
+      "resourceTypes": [
+        "sub_frame",
+      ],
+      "urlFilter": "||googleapiscdn.com/player/",
+    },
+    "id": 3,
+    "priority": 1,
+  },
 ]
 `;
